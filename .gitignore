@@ -1,0 +1,24 @@
+# Segredos e configuracao local
+.env
+credentials.json
+
+# Dados baixados/gerados localmente
+data/raw/
+
+# Python
+__pycache__/
+*.pyc
+
+# Spark / Ivy cache (caso algum dia rode fora do volume Docker)
+.ivy2/
+spark-warehouse/
+
+# Estado operacional do Spark (checkpoints de streaming, logs de execucao)
+spark_jobs/checkpoints/
+spark_jobs/*.log
+*.log
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store

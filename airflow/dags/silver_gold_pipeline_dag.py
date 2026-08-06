@@ -31,10 +31,16 @@ with DAG(
         op_kwargs={"script_path": "/opt/spark_jobs/batch/gold_aggregates.py"},
     )
 
+    current_positions = PythonOperator(
+        task_id="gold_current_positions",
+        python_callable=run_spark_script,
+        op_kwargs={"script_path": "/opt/spark_jobs/batch/gold_current_positions.py"},
+    )
+
     maintenance = PythonOperator(
         task_id="maintenance",
         python_callable=run_spark_script,
         op_kwargs={"script_path": "/opt/spark_jobs/batch/maintenance.py"},
     )
 
-    silver_flights >> silver_events >> gold >> maintenance
+    silver_flights >> silver_events >> gold >> current_positions >> maintenance

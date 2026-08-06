@@ -43,8 +43,11 @@ services:
     environment:
       NESSIE_VERSION_STORE_TYPE: ROCKSDB
       NESSIE_VERSION_STORE_PERSIST_ROCKS_DATABASE_PATH: /nessie-data
+      # Config do endpoint Iceberg-REST fica em infra/nessie/application.properties
+      # (montado abaixo) -- ver comentarios naquele arquivo sobre o porque.
     volumes:
       - nessie_data:/nessie-data
+      - ./infra/nessie/application.properties:/deployments/config/application.properties:ro
 
   kafka:
     image: apache/kafka:latest
@@ -189,6 +192,67 @@ services:
       - airflow_logs:/opt/airflow/logs
       - /var/run/docker.sock:/var/run/docker.sock
 
+  trino:
+    image: trinodb/trino:latest
+    container_name: trino
+    ports:
+      - "8082:8080"
+    volumes:
+      - ./infra/trino/catalog/nessie.properties:/etc/trino/catalog/nessie.properties:ro
+    depends_on:
+      - nessie
+      - minio
+    healthcheck:
+      test: ["CMD", "trino", "--execute", "SELECT 1"]
+      interval: 20s
+      timeout: 15s
+      retries: 10
+      start_period: 60s
+
+  superset-init:
+    image: apache/superset:4.0.2
+    container_name: superset-init
+    depends_on:
+      - trino
+    environment: &superset-common-env
+      SUPERSET_SECRET_KEY: aviation-lakehouse-superset-secret
+      SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+    volumes:
+      - ./infra/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+      - superset_home:/app/superset_home
+    user: "root"
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        pip install --no-cache-dir 'trino[sqlalchemy]'
+        superset db upgrade
+        superset fab create-admin \
+          --username admin --password admin \
+          --firstname Admin --lastname User \
+          --email admin@example.com || true
+        superset init
+
+  superset:
+    image: apache/superset:4.0.2
+    container_name: superset
+    depends_on:
+      superset-init:
+        condition: service_completed_successfully
+    environment: *superset-common-env
+    volumes:
+      - ./infra/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+      - superset_home:/app/superset_home
+    user: "root"
+    ports:
+      - "8088:8088"
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        pip install --no-cache-dir 'trino[sqlalchemy]'
+        superset run -h 0.0.0.0 -p 8088 --with-threads
+
 volumes:
   minio_data:
   spark_ivy_cache:
@@ -196,6 +260,7 @@ volumes:
   kafka_data:
   postgres_data:
   airflow_logs:
+  superset_home:
 
 networks:
   default:
